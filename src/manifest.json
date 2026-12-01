@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Saqara Browser Companion",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Adds an \"Impersonate\" link to the Keycloak users table and suggests switching realms when appropriate. Also provides a bearer token copy button on AOS. Multi-browser and multi-environment extension.",
   "author": "Simon Rubuano <simon@rubuano.dev>",
   "host_permissions": [
