@@ -9,8 +9,10 @@ var saqaraModalEl = null
  * @returns {boolean} True when running on a Saqara app host.
  */
 function isSaqaraAppHost() {
-  // Match any subdomain of saqara.com or go-aos.io (production, staging, preproduction, demo, etc.)
-  return /(?:^|\.)((?:saqara\.com)|(?:go-aos\.io))$/i.test(window.location.hostname)
+  // Match any subdomain of saqara.com or go-aos.io (production, staging, preproduction, demo, etc.),
+  // except Keycloak hosts (account.*), which need the Keycloak features instead.
+  const host = window.location.hostname
+  return /(?:^|\.)(?:saqara\.com|go-aos\.io)$/i.test(host) && !/^account\./i.test(host)
 }
 
 /**
@@ -252,8 +254,10 @@ async function checkAndSuggestRealmSwitch() {
     tryFind()
   })
 
-  const currentRealmEl = await waitForCurrentRealm()
-  const currentRealm = currentRealmEl.textContent.trim()
+  await waitForCurrentRealm()
+  // The span shows the realm display name (e.g. "Keycloak") since Keycloak 26, so read the realm from the URL
+  const hashRealm = window.location.hash.match(/^#\/([^/]+)/)
+  const currentRealm = hashRealm ? hashRealm[1] : 'master'
 
   if (currentRealm !== 'master') return
   if (!bearerToken) return
@@ -272,14 +276,53 @@ async function checkAndSuggestRealmSwitch() {
     if (Array.isArray(realms) && realms.length === 2 && currentRealm === 'master') {
       const otherRealm = realms.find(r => r.name !== 'master')
       if (otherRealm) {
-        if (confirm(`Vous êtes sur le realm par défaut (master). Voulez-vous basculer vers ${otherRealm.name} ?`)) {
-          window.location.href = `/auth/admin/master/console/#/${otherRealm.name}`
-        }
+        showRealmSwitchBanner(otherRealm.name)
       }
     }
   } catch (e) {
     // Silent fail
   }
+}
+
+/**
+ * Shows a Keycloak-styled (PatternFly) banner at the top of the page offering to switch realm.
+ *
+ * @function showRealmSwitchBanner
+ * @param {string} realm - The realm to switch to.
+ * @returns {void}
+ */
+function showRealmSwitchBanner(realm) {
+  if (document.getElementById('sbc-realm-banner')) return
+
+  const banner = document.createElement('div')
+  banner.id = 'sbc-realm-banner'
+  banner.className = 'pf-v5-c-alert pf-m-info pf-m-inline'
+  banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;display:flex;align-items:center;gap:16px;border-radius:0'
+
+  const title = document.createElement('p')
+  title.className = 'pf-v5-c-alert__title'
+  title.style.flex = '1'
+  title.textContent = `Vous êtes sur le realm par défaut (master). Basculer vers ${realm} ?`
+
+  const close = () => banner.remove()
+  const switchBtn = document.createElement('button')
+  switchBtn.className = 'pf-v5-c-button pf-m-primary pf-m-small'
+  switchBtn.textContent = `Basculer vers ${realm}`
+  switchBtn.addEventListener('click', () => {
+    close()
+    window.location.hash = `#/${realm}`
+    // Keycloak 26 does not re-render on a hash change alone
+    window.location.reload()
+  })
+
+  const dismissBtn = document.createElement('button')
+  dismissBtn.className = 'pf-v5-c-button pf-m-link pf-m-small'
+  dismissBtn.textContent = 'Ignorer'
+  dismissBtn.addEventListener('click', close)
+
+  banner.append(title, switchBtn, dismissBtn)
+  document.body.appendChild(banner)
+  window.addEventListener('hashchange', close, { once: true })
 }
 
 /**
@@ -370,8 +413,9 @@ function observeHeaderForInjection() {
 }
 
 // Initialize the script when the window loads
+injectXHRInspector()
+
 window.addEventListener('load', () => {
-  injectXHRInspector()
   if (!isSaqaraAppHost()) {
     observeUserTable()
     observeHeaderForInjection()

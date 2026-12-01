@@ -39,7 +39,9 @@
     })
     return send.apply(this, arguments)
   }
-})(XMLHttpRequest)(function captureFetchGraphqlAuth(fetchFn) {
+})(XMLHttpRequest);
+
+(function captureFetchGraphqlAuth(fetchFn) {
   if (!fetchFn) return
 
   const originalFetch = fetchFn
@@ -66,6 +68,20 @@
       // Silent fail
     }
 
-    return originalFetch.apply(this, arguments)
+    const promise = originalFetch.apply(this, arguments)
+    try {
+      const url = typeof input === 'string' ? input : (input && input.url) || ''
+      // Keycloak 26+ fetches its token with fetch instead of XHR
+      if (String(url).includes('/protocol/openid-connect/token')) {
+        promise.then(resp => resp.clone().json()).then((body) => {
+          if (body && body.access_token) {
+            window.postMessage({ type: 'BEARER_TOKEN', token: body.access_token }, '*')
+          }
+        }).catch(() => {})
+      }
+    } catch {
+      // Silent fail
+    }
+    return promise
   }
 })(window.fetch)
