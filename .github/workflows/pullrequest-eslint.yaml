@@ -5,12 +5,12 @@ on:
   push:
     branches: [main]
     paths:
-      - /**
+      - '**'
       - .github/workflows/pullrequest-eslint.yaml
   pull_request:
     types: [opened, synchronize, edited, labeled]
     paths:
-      - /**
+      - '**'
       - .github/workflows/pullrequest-eslint.yaml
 
 jobs:
